@@ -173,12 +173,49 @@ so the client sees no error. A health check pings every node each
 ### kv: the client
 
 ```
-kv [--lb HOST:PORT | --node HOST:PORT] put KEY VALUE | get KEY | del KEY | status
+kv [--lb HOST:PORT | --port P] [--node HOST:PORT] [put KEY VALUE | get KEY | del KEY | status]
 ```
 
-`--lb` defaults to 127.0.0.1:8000. `--node` sends the request to one node
-directly. `status` lists every node with up/down, key count and digest,
-and says whether they all hold the same data.
+`--lb` defaults to 127.0.0.1:8000; `--port P` is short for
+`--lb 127.0.0.1:P`. `--node` sends the request to one node directly.
+`status` lists every node with up/down, key count and digest, and says
+whether they all hold the same data.
+
+**Interactive prompt.** Run `kv` with no command to get a `> ` prompt
+and type the same commands, one per line:
+
+```
+$ build/kv --port 8000
+gossipkv client, connected to 127.0.0.1:8000
+commands:
+  put KEY VALUE    write KEY (the value is the rest of the line)
+  get KEY          read KEY; prints the value and the node that served it
+  del KEY          delete KEY
+  status           every node: up/down, number of keys, digest
+  help             this list
+  quit             leave (also exit, or Ctrl-D)
+
+> put city Ha Noi
+OK (node n1)
+> get city
+(nil)   (node n2)          <- n2 has not received it yet: weak consistency
+> get city
+Ha Noi   (node n3)
+> quit
+```
+
+| Command | What it does | RPC sent |
+|---|---|---|
+| `put KEY VALUE` | write; the value may contain spaces | `put` |
+| `get KEY` | read; prints `(nil)` if the serving node does not have it | `get` |
+| `del KEY` | delete (leaves a tombstone that spreads like a write) | `delete` |
+| `status` | every node's state, key count and digest | `nodes` to the LB, `stats` to each node |
+| `help` | the command list | |
+| `quit` / `exit` / Ctrl-D | leave | |
+
+With `--node HOST:PORT` the prompt talks to that node instead of the LB.
+When the input is not a terminal no prompt is printed, so a script can pipe
+commands in: `printf 'put a 1\nget a\n' | build/kv`.
 
 ### kvbench: measurements
 
