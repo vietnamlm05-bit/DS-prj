@@ -27,6 +27,16 @@ int main(int argc, char** argv) {
                              "              [--rounds N] [--gossip-ms MS] [--sync-ms MS]\n");
         return 2;
     }
+    // Two nodes with the same id break last-writer-wins: writes with the same
+    // (ts, id) never converge. Refuse to start if a running peer has our id.
+    for (const std::string& p : c.peers) {
+        const kv::rpc::Reply r = kv::rpc::Client(p, 300).call("ping");
+        if (r.ok && !r.values.empty() && r.values[0] == c.id) {
+            std::fprintf(stderr, "kvnode: id %s is already used by %s: give every node its own --id\n",
+                         c.id.c_str(), p.c_str());
+            return 1;
+        }
+    }
     kv::Node node(c);
     std::string error;
     if (!node.listen(error)) {

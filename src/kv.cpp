@@ -14,6 +14,7 @@
 
 #include <cstdio>
 #include <iostream>
+#include <map>
 #include <set>
 #include <sstream>
 
@@ -68,6 +69,7 @@ int status(const std::string& lb) {
     if (!reply.ok) return fail(reply);
     const rpc::Strings& nodes = reply.values;
     std::set<std::string> digests;
+    std::map<std::string, std::vector<std::string>> byId; // id -> addresses that answered with it
     std::printf("%-22s%-7s%-6s%8s  %s\n", "node", "state", "id", "keys", "digest");
     for (size_t i = 0; i + 1 < nodes.size(); i += 2) {
         const std::string& addr = nodes[i];
@@ -77,12 +79,22 @@ int status(const std::string& lb) {
             continue;
         }
         digests.insert(s.values[3]);
+        byId[s.values[0]].push_back(addr);
         std::printf("%-22s%-7s%-6s%8s  %s\n", addr.c_str(), nodes[i + 1] == "1" ? "up" : "down?", s.values[0].c_str(),
                     s.values[1].c_str(), s.values[3].c_str());
     }
     if (digests.size() == 1) std::printf("all reachable nodes have the same data\n");
     else std::printf("not converged yet: %zu different digests\n", digests.size());
-    return 0;
+    int result = 0;
+    for (const auto& [id, addrs] : byId) {
+        if (addrs.size() < 2) continue;
+        std::string list;
+        for (const std::string& a : addrs) list += (list.empty() ? "" : ", ") + a;
+        std::printf("ERROR: id %s is used by %zu nodes (%s): give every node its own --id\n", id.c_str(),
+                    addrs.size(), list.c_str());
+        result = 1;
+    }
+    return result;
 }
 
 // Interactive mode: reads one command per line until quit or end of input.
